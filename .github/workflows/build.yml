@@ -80,14 +80,31 @@ jobs:
     - name: Test
       run: ctest --preset ${{matrix.preset}}
 
-  dependabot-automerge:
-    needs:
-      - build
-    permissions:
-      contents: write
-      pull-requests: write
-    if: >
+  check-auto-merge:
+    runs-on: ubuntu-latest
+    if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       !github.event.pull_request.draft
+    permissions:
+      contents: read
+    outputs:
+      enabled: ${{ steps.repository.outputs.enabled }}
+    steps:
+    - name: Read repository auto-merge setting
+      id: repository
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq .allow_auto_merge)
+        echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+
+  dependabot-automerge:
+    needs:
+    - build
+    - check-auto-merge
+    if: needs.check-auto-merge.outputs.enabled == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
     uses: devmarkusb/devenv/.github/workflows/dependabot-automerge.yml@main
